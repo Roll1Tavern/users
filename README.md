@@ -47,8 +47,30 @@ src/
 
 A request flows `router → controller → service(s) → repository`. A controller may call several services to build a full response. `GET /health` is the reference example of the flow.
 
-Errors are returned as `ApiError` and rendered as `application/problem+json`:
+### Errors
+
+Each layer has its own error type and converts into the one above with `?`:
+
+| Layer        | Type              | Describes                                   | Lives in                    |
+| ------------ | ----------------- | ------------------------------------------- | --------------------------- |
+| Repository   | `RepositoryError` | Technical failures: not found, database     | `src/repositories/error.rs` |
+| Service      | `ServiceError`    | Business failures: not found, validation    | `src/services/error.rs`     |
+| HTTP         | `ApiError`        | Status code and response body               | `src/errors.rs`             |
+
+```rust
+// repository → service: automatic via #[from]
+let spell = repository.find(id)?;
+
+// service → HTTP: automatic via From<ServiceError> for ApiError
+async fn get_spell(Path(id): Path<String>) -> Result<Json<Spell>, ApiError> {
+    Ok(Json(spells::get_spell(&id)?))
+}
+```
+
+`ApiError` is rendered as `application/problem+json`:
 
 ```json
 { "type": "about:blank", "title": "Not Found", "status": 404, "detail": "spell 'fire-bolt' not found" }
 ```
+
+Internal failures are logged with their full cause chain and returned to the client as a generic 500, so database details never leak. Logs use `tracing`; the default level is `info`; set `RUST_LOG` (for example `RUST_LOG=debug`) to change it.
