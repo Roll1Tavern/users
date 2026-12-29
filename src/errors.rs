@@ -1,4 +1,7 @@
 //! Errors returned by the API, rendered as RFC 9457 Problem Details.
+//!
+//! Each layer has its own error and converts into the one above with `?`:
+//! `RepositoryError` → `ServiceError` → `ApiError`. Internal causes are logged, never sent to the client.
 
 use axum::{
     Json,
@@ -6,6 +9,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
+
+use crate::{repositories::error::RepositoryError, services::error::ServiceError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -59,5 +64,21 @@ impl IntoResponse for ApiError {
             Json(problem),
         )
             .into_response()
+    }
+}
+
+impl From<ServiceError> for ApiError {
+    fn from(error: ServiceError) -> Self {
+        match error {
+            ServiceError::NotFound(_) => Self::NotFound(error.to_string()),
+            ServiceError::Validation(message) => Self::BadRequest(message),
+            ServiceError::Repository(RepositoryError::NotFound) => {
+                Self::NotFound("resource not found".to_owned())
+            }
+            ServiceError::Repository(_) => {
+                tracing::error!(error = ?error, "internal error");
+                Self::Internal(error.to_string())
+            }
+        }
     }
 }
