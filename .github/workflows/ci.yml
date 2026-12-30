@@ -11,16 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
 
       - name: Format
-        run: cargo fmt --check
+        run: test -z "$(gofmt -l .)"
 
-      - name: Lint
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Vet
+        run: go vet ./...
 
       - name: Test
-        run: cargo test
+        run: go test ./...
